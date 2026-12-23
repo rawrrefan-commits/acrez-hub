@@ -1,12 +1,10 @@
 --[[
-    AcrezEsp v4 | Mobile Optimized | Delta Executor Support
+    AcrezEsp v5 | Mobile Optimized | Delta Executor Support
     Repo: rawrrefan-commits/acrez-hub
     File: AcrezEsp.lua
 ]]
 
-if _G._AcrezEspCleanup then
-    pcall(_G._AcrezEspCleanup)
-end
+if _G._AcrezEspCleanup then pcall(_G._AcrezEspCleanup) end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -50,7 +48,7 @@ local function track(conn)
     return conn
 end
 
--- ==================== HITBOX (PART TERPISAH, HRP ASLI AMAN) ====================
+-- ==================== HITBOX (PART VISIBLE + FUNGSIONAL) ====================
 local function applyHitbox(player)
     if not Config.HitboxEnabled then return end
     local char = player.Character
@@ -65,7 +63,9 @@ local function applyHitbox(player)
         box = Instance.new("Part")
         box.Name = "AcrezHitbox"
         box.Size = size
-        box.Transparency = 1
+        box.Color = Config.EspColor
+        box.Material = Enum.Material.SmoothPlastic
+        box.Transparency = 0.65
         box.CanCollide = false
         box.CanQuery = true
         box.CanTouch = true
@@ -80,8 +80,18 @@ local function applyHitbox(player)
         weld.Part0 = hrp
         weld.Part1 = box
         weld.Parent = box
-    elseif box.Size ~= size then
-        box.Size = size
+
+        local hl = Instance.new("Highlight")
+        hl.Name = "AcrezHitboxHL"
+        hl.Adornee = box
+        hl.FillTransparency = 1
+        hl.FillColor = Config.EspColor
+        hl.OutlineColor = Config.EspColor
+        hl.OutlineSize = 2
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.Parent = box
+    else
+        if box.Size ~= size then box.Size = size end
     end
 end
 
@@ -91,11 +101,10 @@ local function removeHitbox(char)
     if box then box:Destroy() end
 end
 
--- ==================== ESP (BILLBOARD GUI — PASTI NEMPEL PLAYER) ====================
+-- ==================== ESP (INFO TEXT SAJA — TANPA BOX) ====================
 local function destroyEsp(player)
     local d = EspData[player]
     if d then
-        if d.boxGui then d.boxGui:Destroy() end
         if d.infoGui then d.infoGui:Destroy() end
         EspData[player] = nil
     end
@@ -103,55 +112,22 @@ end
 
 local function buildEsp(player)
     local char = player.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local head = char and char:FindFirstChild("Head")
-    if not (hrp and head) then return end
+    if not head then return end
 
     local d = EspData[player]
     if d and d.char == char then return end
     if d then destroyEsp(player) end
 
-    local data = { char = char, lastSize = Config.HitboxSize }
+    local data = { char = char }
 
-    -- BOX: billboard di HRP, ukuran = ukuran hitbox (stud), selalu di tengah player
-    local boxGui = Instance.new("BillboardGui")
-    boxGui.Name = "AcrezEspBox"
-    boxGui.Adornee = hrp
-    boxGui.AlwaysOnTop = true
-    boxGui.LightInfluence = 0
-    boxGui.MaxDistance = 100000
-    boxGui.Size = UDim2.fromScale(Config.HitboxSize, Config.HitboxSize)
-    boxGui.Parent = hrp
-
-    local shadowFrame = Instance.new("Frame")
-    shadowFrame.Size = UDim2.new(1, 4, 1, 4)
-    shadowFrame.Position = UDim2.new(0, -2, 0, -2)
-    shadowFrame.BackgroundTransparency = 1
-    shadowFrame.Parent = boxGui
-
-    local shadowStroke = Instance.new("UIStroke")
-    shadowStroke.Color = Color3.fromRGB(0, 0, 0)
-    shadowStroke.Thickness = 3
-    shadowStroke.Parent = shadowFrame
-
-    local mainFrame = Instance.new("Frame")
-    mainFrame.Size = UDim2.fromScale(1, 1)
-    mainFrame.BackgroundTransparency = 1
-    mainFrame.Parent = boxGui
-
-    local mainStroke = Instance.new("UIStroke")
-    mainStroke.Color = Config.EspColor
-    mainStroke.Thickness = 2
-    mainStroke.Parent = mainFrame
-
-    -- INFO: billboard di atas kepala (nama, jarak, leaderstats)
     local infoGui = Instance.new("BillboardGui")
     infoGui.Name = "AcrezEspInfo"
     infoGui.Adornee = head
     infoGui.AlwaysOnTop = true
     infoGui.LightInfluence = 0
     infoGui.MaxDistance = 100000
-    infoGui.Size = UDim2.new(0, 240, 0, 1) -- ukuran piksel tetap, tidak mengecil saat jauh
+    infoGui.Size = UDim2.new(0, 240, 0, 1)
     infoGui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
     infoGui.Parent = head
 
@@ -159,7 +135,6 @@ local function buildEsp(player)
     label.BackgroundTransparency = 1
     label.AnchorPoint = Vector2.new(0.5, 1)
     label.Position = UDim2.new(0.5, 0, 0.5, 0)
-    label.Size = UDim2.new(0, 0, 0, 0)
     label.AutomaticSize = Enum.AutomaticSize.XY
     label.RichText = true
     label.Font = Enum.Font.GothamBold
@@ -169,16 +144,13 @@ local function buildEsp(player)
     label.TextXAlignment = Enum.TextXAlignment.Center
     label.Parent = infoGui
 
-    local textStroke = Instance.new("UIStroke")
-    textStroke.Color = Color3.fromRGB(0, 0, 0)
-    textStroke.Thickness = 2
-    textStroke.Parent = label
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(0, 0, 0)
+    stroke.Thickness = 2
+    stroke.Parent = label
 
-    data.boxGui = boxGui
-    data.mainStroke = mainStroke
     data.infoGui = infoGui
     data.infoLabel = label
-
     EspData[player] = data
 end
 
@@ -196,7 +168,6 @@ local function getLeaderstatsText(player)
             end
         end
     end
-
     local text = table.concat(parts, "  ")
     StatCache[player] = { text = text, time = now }
     return text
@@ -210,33 +181,19 @@ local function updateEsp()
         if player ~= LocalPlayer then
             buildEsp(player)
             local d = EspData[player]
-            if d then
-                if d.boxGui then
-                    d.boxGui.Enabled = Config.EspEnabled
-                    if d.lastSize ~= Config.HitboxSize then
-                        d.lastSize = Config.HitboxSize
-                        d.boxGui.Size = UDim2.fromScale(Config.HitboxSize, Config.HitboxSize)
-                    end
-                    d.mainStroke.Color = Config.EspColor
-                end
-
-                if d.infoGui then
-                    d.infoGui.Enabled = Config.EspEnabled
-                end
-
+            if d and d.infoGui then
+                d.infoGui.Enabled = Config.EspEnabled
                 if Config.EspEnabled and d.infoLabel then
                     local char = player.Character
                     local hrp = char and char:FindFirstChild("HumanoidRootPart")
                     if hrp then
                         local lines = {}
-
                         if Config.ShowLeaderstats then
                             local lsText = getLeaderstatsText(player)
                             if lsText ~= "" then
                                 table.insert(lines, string.format('<font color="#FFD700">%s</font>', lsText))
                             end
                         end
-
                         if Config.ShowDistance then
                             local dist = 0
                             if localHrp then
@@ -246,11 +203,9 @@ local function updateEsp()
                             end
                             table.insert(lines, string.format('<font color="#DDDDDD">%d studs</font>', math.floor(dist + 0.5)))
                         end
-
                         if Config.ShowName then
                             table.insert(lines, string.format('<font color="#FFFFFF">%s</font>', player.DisplayName))
                         end
-
                         d.infoLabel.Text = table.concat(lines, "\n")
                     end
                 end
@@ -333,7 +288,7 @@ local function createUI()
 
     -- Settings Panel
     SettingsPanel = Instance.new("Frame")
-    SettingsPanel.Size = UDim2.new(0, 230, 0, 285)
+    SettingsPanel.Size = UDim2.new(0, 230, 0, 250)
     SettingsPanel.Position = UDim2.new(0.5, -115, 0.20, 0)
     SettingsPanel.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
     SettingsPanel.BackgroundTransparency = 0.05
@@ -385,7 +340,7 @@ local function createUI()
         SettingsPanel.Visible = false
     end)
 
-    makeToggle(SettingsPanel, "Hitbox (15 stud)", Config.HitboxEnabled, function(v)
+    makeToggle(SettingsPanel, "Hitbox (visible)", Config.HitboxEnabled, function(v)
         Config.HitboxEnabled = v
         if not v then
             for _, p in ipairs(Players:GetPlayers()) do
@@ -394,6 +349,7 @@ local function createUI()
         end
     end, 42)
 
+    -- Ukuran hitbox +/- 
     local sizeRow = Instance.new("Frame")
     sizeRow.Size = UDim2.new(1, -20, 0, 34)
     sizeRow.Position = UDim2.new(0, 10, 0, 76)
@@ -403,7 +359,7 @@ local function createUI()
     local sizeLabel = Instance.new("TextLabel")
     sizeLabel.Size = UDim2.new(0.55, 0, 1, 0)
     sizeLabel.BackgroundTransparency = 1
-    sizeLabel.Text = "Hitbox: " .. tostring(Config.HitboxSize)
+    sizeLabel.Text = "Ukuran: " .. tostring(Config.HitboxSize)
     sizeLabel.TextColor3 = Color3.fromRGB(240, 240, 240)
     sizeLabel.Font = Enum.Font.GothamMedium
     sizeLabel.TextSize = 13
@@ -432,14 +388,14 @@ local function createUI()
 
     minusBtn.MouseButton1Click:Connect(function()
         Config.HitboxSize = math.max(1, Config.HitboxSize - 1)
-        sizeLabel.Text = "Hitbox: " .. tostring(Config.HitboxSize)
+        sizeLabel.Text = "Ukuran: " .. tostring(Config.HitboxSize)
     end)
     plusBtn.MouseButton1Click:Connect(function()
         Config.HitboxSize = math.min(40, Config.HitboxSize + 1)
-        sizeLabel.Text = "Hitbox: " .. tostring(Config.HitboxSize)
+        sizeLabel.Text = "Ukuran: " .. tostring(Config.HitboxSize)
     end)
 
-    makeToggle(SettingsPanel, "ESP Box", Config.EspEnabled, function(v) Config.EspEnabled = v end, 110)
+    makeToggle(SettingsPanel, "ESP Info", Config.EspEnabled, function(v) Config.EspEnabled = v end, 110)
     makeToggle(SettingsPanel, "Distance", Config.ShowDistance, function(v) Config.ShowDistance = v end, 144)
     makeToggle(SettingsPanel, "Nama Pemain", Config.ShowName, function(v) Config.ShowName = v end, 178)
     makeToggle(SettingsPanel, "Leaderstats", Config.ShowLeaderstats, function(v) Config.ShowLeaderstats = v end, 212)
@@ -549,7 +505,7 @@ track(RunService.RenderStepped:Connect(function()
     end
 end))
 
--- Cleanup jika loadstring dijalankan ulang
+-- Cleanup kalau loadstring dijalankan ulang
 _G._AcrezEspCleanup = function()
     for _, conn in ipairs(Connections) do
         pcall(function() conn:Disconnect() end)

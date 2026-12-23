@@ -1,5 +1,5 @@
 --[[
-    AcrezEsp | Mobile Optimized | Delta Executor Support
+    AcrezEsp v2 | Mobile Optimized | Delta Executor Support
     Repo: rawrrefan-commits/acrez-hub
     File: AcrezEsp.lua
 ]]
@@ -10,7 +10,6 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer
-local Camera = Workspace.CurrentCamera
 
 -- ==================== KONFIGURASI DEFAULT ====================
 local Config = {
@@ -20,7 +19,7 @@ local Config = {
     ShowDistance = true,
     ShowName = true,
     ShowLeaderstats = true,
-    EspColor = Color3.fromRGB(0, 255, 110),
+    EspColor = Color3.fromRGB(0, 255, 200),
 }
 
 -- ==================== ANTI-BAN DASAR ====================
@@ -30,9 +29,7 @@ pcall(function()
     setreadonly(mt, false)
     mt.__namecall = newcclosure(function(self, ...)
         local method = getnamecallmethod()
-        if method == "Kick" then
-            return
-        end
+        if method == "Kick" then return end
         return oldNamecall(self, ...)
     end)
     setreadonly(mt, true)
@@ -40,8 +37,8 @@ end)
 
 -- ==================== DATA INTERNAL ====================
 local EspObjects = {}
-local OriginalHitbox = {} -- [hrp] = {Size, Transparency, CanCollide, CanQuery, CanTouch, Massless}
-local StatCache = {}      -- [player] = {text = "", time = 0}
+local OriginalHitbox = {}
+local StatCache = {}
 
 -- ==================== HITBOX SYSTEM ====================
 local function saveOriginal(hrp)
@@ -67,9 +64,7 @@ local function applyHitbox(player)
 
     local s = Config.HitboxSize
     local target = Vector3.new(s, s, s)
-    if hrp.Size ~= target then
-        hrp.Size = target
-    end
+    if hrp.Size ~= target then hrp.Size = target end
     hrp.Transparency = 0.5
     hrp.CanCollide = false
     hrp.CanQuery = true
@@ -96,17 +91,15 @@ end
 -- ==================== ESP SYSTEM ====================
 local function safeRemove(obj)
     if obj then
-        pcall(function()
-            if obj.Remove then
-                obj:Remove()
-            end
-        end)
+        pcall(function() obj:Remove() end)
     end
 end
 
 local function destroyEsp(player)
     local esp = EspObjects[player]
     if esp then
+        safeRemove(esp.Shadow)
+        safeRemove(esp.Fill)
         safeRemove(esp.Box)
         safeRemove(esp.Name)
         safeRemove(esp.Distance)
@@ -118,17 +111,33 @@ end
 local function createEsp(player)
     if player == LocalPlayer then return end
     if EspObjects[player] then return end
-    if typeof(Drawing) ~= "table" and typeof(Drawing) ~= "userdata" then return end
 
     local esp = {}
     local ok = pcall(function()
+        -- Layer 1: Shadow (outline gelap, tebal)
+        esp.Shadow = Drawing.new("Square")
+        esp.Shadow.Filled = false
+        esp.Shadow.Thickness = 4
+        esp.Shadow.Color = Color3.fromRGB(0, 0, 0)
+        esp.Shadow.Transparency = 0.5
+        esp.Shadow.Visible = false
+
+        -- Layer 2: Fill (background tipis)
+        esp.Fill = Drawing.new("Square")
+        esp.Fill.Filled = true
+        esp.Fill.Color = Config.EspColor
+        esp.Fill.Transparency = 0.82
+        esp.Fill.Visible = false
+
+        -- Layer 3: Box utama (terang)
         esp.Box = Drawing.new("Square")
-        esp.Box.Thickness = 1
-        esp.Box.Color = Config.EspColor
         esp.Box.Filled = false
+        esp.Box.Thickness = 2
+        esp.Box.Color = Config.EspColor
         esp.Box.Transparency = 1
         esp.Box.Visible = false
 
+        -- Teks Nama
         esp.Name = Drawing.new("Text")
         esp.Name.Size = 14
         esp.Name.Center = true
@@ -137,32 +146,32 @@ local function createEsp(player)
         esp.Name.Color = Color3.fromRGB(255, 255, 255)
         esp.Name.Visible = false
 
+        -- Teks Jarak
         esp.Distance = Drawing.new("Text")
-        esp.Distance.Size = 12
+        esp.Distance.Size = 13
         esp.Distance.Center = true
         esp.Distance.Outline = true
         esp.Distance.OutlineColor = Color3.fromRGB(0, 0, 0)
-        esp.Distance.Color = Color3.fromRGB(210, 210, 210)
+        esp.Distance.Color = Color3.fromRGB(230, 230, 230)
         esp.Distance.Visible = false
 
+        -- Teks Leaderstats
         esp.Leaderstats = Drawing.new("Text")
         esp.Leaderstats.Size = 12
         esp.Leaderstats.Center = true
         esp.Leaderstats.Outline = true
         esp.Leaderstats.OutlineColor = Color3.fromRGB(0, 0, 0)
-        esp.Leaderstats.Color = Color3.fromRGB(255, 215, 0)
+        esp.Leaderstats.Color = Color3.fromRGB(255, 220, 60)
         esp.Leaderstats.Visible = false
     end)
 
-    if ok then
-        EspObjects[player] = esp
-    else
-        destroyEsp(player)
-    end
+    if ok then EspObjects[player] = esp else destroyEsp(player) end
 end
 
 local function hideEspObjects(esp)
     if not esp then return end
+    esp.Shadow.Visible = false
+    esp.Fill.Visible = false
     esp.Box.Visible = false
     esp.Name.Visible = false
     esp.Distance.Visible = false
@@ -172,9 +181,7 @@ end
 local function getLeaderstatsText(player)
     local now = os.clock()
     local cache = StatCache[player]
-    if cache and (now - cache.time) < 0.2 then
-        return cache.text
-    end
+    if cache and (now - cache.time) < 0.25 then return cache.text end
 
     local ls = player:FindFirstChild("leaderstats")
     local text = ""
@@ -192,9 +199,7 @@ end
 
 local function updateEsp()
     if not Config.EspEnabled then
-        for _, esp in pairs(EspObjects) do
-            hideEspObjects(esp)
-        end
+        for _, esp in pairs(EspObjects) do hideEspObjects(esp) end
         return
     end
 
@@ -204,81 +209,94 @@ local function updateEsp()
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
-            if not EspObjects[player] then
-                createEsp(player)
-            end
+            if not EspObjects[player] then createEsp(player) end
             local esp = EspObjects[player]
             if esp then
                 local char = player.Character
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local head = char and char:FindFirstChild("Head")
 
-                if hrp and hrp.Parent then
-                    -- Proyeksi 8 sudut hitbox HRP ke layar (2D)
-                    local half = hrp.Size * 0.5
-                    local cf = hrp.CFrame
-                    local corners = {
-                        cf * Vector3.new(-half.X, -half.Y, -half.Z),
-                        cf * Vector3.new( half.X, -half.Y, -half.Z),
-                        cf * Vector3.new(-half.X,  half.Y, -half.Z),
-                        cf * Vector3.new( half.X,  half.Y, -half.Z),
-                        cf * Vector3.new(-half.X, -half.Y,  half.Z),
-                        cf * Vector3.new( half.X, -half.Y,  half.Z),
-                        cf * Vector3.new(-half.X,  half.Y,  half.Z),
-                        cf * Vector3.new( half.X,  half.Y,  half.Z),
-                    }
+                if hrp and head and hrp.Parent and head.Parent then
+                    local hrpScreen, onScreen = cam:WorldToViewportPoint(hrp.Position)
 
-                    local minX, minY = math.huge, math.huge
-                    local maxX, maxY = -math.huge, -math.huge
-                    local valid = true
-
-                    for i = 1, 8 do
-                        local pos = cam:WorldToViewportPoint(corners[i])
-                        if pos.Z <= 0 then
-                            valid = false
-                            break
-                        end
-                        if pos.X < minX then minX = pos.X end
-                        if pos.X > maxX then maxX = pos.X end
-                        if pos.Y < minY then minY = pos.Y end
-                        if pos.Y > maxY then maxY = pos.Y end
+                    if not onScreen then
+                        hideEspObjects(esp)
+                        continue
                     end
 
-                    -- Cek apakah masih terlihat di layar (tanpa batas jarak maksimal!)
-                    if valid and maxX >= 0 and minX <= viewport.X and maxY >= 0 and minY <= viewport.Y then
-                        local boxW = math.max(maxX - minX, 2)
-                        local boxH = math.max(maxY - minY, 2)
-                        local centerX = (minX + maxX) * 0.5
+                    local headScreen = cam:WorldToViewportPoint(head.Position)
 
-                        esp.Box.Color = Config.EspColor
-                        esp.Box.Visible = true
-                        esp.Box.Position = Vector2.new(minX, minY)
-                        esp.Box.Size = Vector2.new(boxW, boxH)
+                    -- Hitung tinggi karakter dari Head ke HRP (pixel)
+                    local headToHrpY = hrpScreen.Y - headScreen.Y
+                    if headToHrpY <= 0 then headToHrpY = 1 end
 
-                        esp.Name.Visible = Config.ShowName
-                        if Config.ShowName then
-                            esp.Name.Text = player.DisplayName .. " (@" .. player.Name .. ")"
-                            esp.Name.Position = Vector2.new(centerX, minY - 18)
-                        end
+                    -- Proporsi karakter Roblox:
+                    -- Atas kepala: ~0.3x head-to-HRP di atas posisi Head
+                    -- Kaki: ~1.8x head-to-HRP di bawah HRP
+                    local topY = headScreen.Y - headToHrpY * 0.30
+                    local bottomY = hrpScreen.Y + headToHrpY * 1.80
+                    local height = bottomY - topY
 
-                        esp.Distance.Visible = Config.ShowDistance
-                        if Config.ShowDistance then
-                            local dist = (hrp.Position - cam.CFrame.Position).Magnitude
-                            esp.Distance.Text = string.format("%.1f studs", dist)
-                            esp.Distance.Position = Vector2.new(centerX, maxY + 2)
-                        end
-
-                        esp.Leaderstats.Visible = Config.ShowLeaderstats
-                        if Config.ShowLeaderstats then
-                            local statText = getLeaderstatsText(player)
-                            if statText ~= "" then
-                                esp.Leaderstats.Text = statText
-                                esp.Leaderstats.Position = Vector2.new(centerX, maxY + 16)
-                            else
-                                esp.Leaderstats.Visible = false
-                            end
-                        end
-                    else
+                    if height < 5 then
                         hideEspObjects(esp)
+                        continue
+                    end
+
+                    local width = height * 0.62
+                    local centerX = hrpScreen.X
+                    local left = centerX - width / 2
+
+                    -- Cek masih di layar (tanpa batas jarak)
+                    if left + width < 0 or left > viewport.X or bottomY < 0 or topY > viewport.Y then
+                        hideEspObjects(esp)
+                        continue
+                    end
+
+                    local pos = Vector2.new(left, topY)
+                    local sz = Vector2.new(width, height)
+
+                    -- Shadow (outline gelap)
+                    esp.Shadow.Visible = true
+                    esp.Shadow.Position = pos
+                    esp.Shadow.Size = sz
+
+                    -- Fill (semi-transparan)
+                    esp.Fill.Visible = true
+                    esp.Fill.Position = pos
+                    esp.Fill.Size = sz
+                    esp.Fill.Color = Config.EspColor
+
+                    -- Box (terang)
+                    esp.Box.Visible = true
+                    esp.Box.Position = pos
+                    esp.Box.Size = sz
+                    esp.Box.Color = Config.EspColor
+
+                    -- Nama
+                    esp.Name.Visible = Config.ShowName
+                    if Config.ShowName then
+                        esp.Name.Text = player.DisplayName
+                        esp.Name.Position = Vector2.new(centerX, topY - 18)
+                    end
+
+                    -- Jarak
+                    esp.Distance.Visible = Config.ShowDistance
+                    if Config.ShowDistance then
+                        local dist = (hrp.Position - cam.CFrame.Position).Magnitude
+                        esp.Distance.Text = string.format("%.0f studs", dist)
+                        esp.Distance.Position = Vector2.new(centerX, bottomY + 2)
+                    end
+
+                    -- Leaderstats
+                    esp.Leaderstats.Visible = Config.ShowLeaderstats
+                    if Config.ShowLeaderstats then
+                        local statText = getLeaderstatsText(player)
+                        if statText ~= "" then
+                            esp.Leaderstats.Text = statText
+                            esp.Leaderstats.Position = Vector2.new(centerX, bottomY + 16)
+                        else
+                            esp.Leaderstats.Visible = false
+                        end
                     end
                 else
                     hideEspObjects(esp)
@@ -288,12 +306,10 @@ local function updateEsp()
     end
 end
 
--- ==================== FLOATING UI (MOBILE FRIENDLY) ====================
-local ScreenGui
-local FloatingIcon
-local SettingsPanel
+-- ==================== FLOATING UI ====================
+local ScreenGui, FloatingIcon, SettingsPanel
 
-local function makeButtonToggle(parent, labelText, defaultState, callback, yPos)
+local function makeToggle(parent, labelText, defaultState, callback, yPos)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, -20, 0, 34)
     row.Position = UDim2.new(0, 10, 0, yPos)
@@ -311,7 +327,6 @@ local function makeButtonToggle(parent, labelText, defaultState, callback, yPos)
     label.Parent = row
 
     local state = defaultState
-
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(0, 54, 0, 24)
     btn.Position = UDim2.new(1, -54, 0, 5)
@@ -320,7 +335,6 @@ local function makeButtonToggle(parent, labelText, defaultState, callback, yPos)
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 12
-    btn.AutoButtonColor = true
     btn.Parent = row
 
     local corner = Instance.new("UICorner")
@@ -344,14 +358,13 @@ local function createUI()
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
-    -- ===== FLOATING ICON (Tengah agak atas) =====
+    -- Floating Icon (tengah agak atas)
     FloatingIcon = Instance.new("TextButton")
-    FloatingIcon.Name = "FloatingIcon"
     FloatingIcon.Size = UDim2.new(0, 52, 0, 52)
     FloatingIcon.Position = UDim2.new(0.5, -26, 0.12, 0)
     FloatingIcon.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
     FloatingIcon.Text = "AE"
-    FloatingIcon.TextColor3 = Color3.fromRGB(0, 255, 110)
+    FloatingIcon.TextColor3 = Color3.fromRGB(0, 255, 200)
     FloatingIcon.Font = Enum.Font.GothamBold
     FloatingIcon.TextSize = 18
     FloatingIcon.AutoButtonColor = false
@@ -363,13 +376,12 @@ local function createUI()
     iconCorner.Parent = FloatingIcon
 
     local iconStroke = Instance.new("UIStroke")
-    iconStroke.Color = Color3.fromRGB(0, 255, 110)
+    iconStroke.Color = Color3.fromRGB(0, 255, 200)
     iconStroke.Thickness = 2
     iconStroke.Parent = FloatingIcon
 
-    -- ===== SETTINGS PANEL =====
+    -- Settings Panel
     SettingsPanel = Instance.new("Frame")
-    SettingsPanel.Name = "SettingsPanel"
     SettingsPanel.Size = UDim2.new(0, 230, 0, 285)
     SettingsPanel.Position = UDim2.new(0.5, -115, 0.20, 0)
     SettingsPanel.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
@@ -384,11 +396,10 @@ local function createUI()
     panelCorner.Parent = SettingsPanel
 
     local panelStroke = Instance.new("UIStroke")
-    panelStroke.Color = Color3.fromRGB(0, 255, 110)
+    panelStroke.Color = Color3.fromRGB(0, 255, 200)
     panelStroke.Thickness = 1.5
     panelStroke.Parent = SettingsPanel
 
-    -- Header Panel (Area Drag)
     local header = Instance.new("Frame")
     header.Size = UDim2.new(1, 0, 0, 34)
     header.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
@@ -404,7 +415,7 @@ local function createUI()
     title.Position = UDim2.new(0, 12, 0, 0)
     title.BackgroundTransparency = 1
     title.Text = "AcrezEsp Settings"
-    title.TextColor3 = Color3.fromRGB(0, 255, 110)
+    title.TextColor3 = Color3.fromRGB(0, 255, 200)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 14
     title.TextXAlignment = Enum.TextXAlignment.Left
@@ -423,19 +434,16 @@ local function createUI()
         SettingsPanel.Visible = false
     end)
 
-    -- Toggle-toggles
-    makeButtonToggle(SettingsPanel, "Hitbox (15 stud)", Config.HitboxEnabled, function(v)
+    makeToggle(SettingsPanel, "Hitbox (15 stud)", Config.HitboxEnabled, function(v)
         Config.HitboxEnabled = v
         if not v then
             for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LocalPlayer then
-                    resetHitbox(p.Character)
-                end
+                if p ~= LocalPlayer then resetHitbox(p.Character) end
             end
         end
     end, 42)
 
-    -- Baris pengatur ukuran Hitbox
+    -- Ukuran hitbox +/- 
     local sizeRow = Instance.new("Frame")
     sizeRow.Size = UDim2.new(1, -20, 0, 34)
     sizeRow.Position = UDim2.new(0, 10, 0, 76)
@@ -445,7 +453,7 @@ local function createUI()
     local sizeLabel = Instance.new("TextLabel")
     sizeLabel.Size = UDim2.new(0.55, 0, 1, 0)
     sizeLabel.BackgroundTransparency = 1
-    sizeLabel.Text = "Ukuran Hitbox: " .. tostring(Config.HitboxSize)
+    sizeLabel.Text = "Hitbox: " .. tostring(Config.HitboxSize)
     sizeLabel.TextColor3 = Color3.fromRGB(240, 240, 240)
     sizeLabel.Font = Enum.Font.GothamMedium
     sizeLabel.TextSize = 13
@@ -472,42 +480,22 @@ local function createUI()
     plusBtn.TextSize = 14
     plusBtn.Parent = sizeRow
 
-    local function updateSizeLabel()
-        sizeLabel.Text = "Ukuran Hitbox: " .. tostring(Config.HitboxSize)
-    end
-
     minusBtn.MouseButton1Click:Connect(function()
         Config.HitboxSize = math.max(1, Config.HitboxSize - 1)
-        updateSizeLabel()
+        sizeLabel.Text = "Hitbox: " .. tostring(Config.HitboxSize)
     end)
-
     plusBtn.MouseButton1Click:Connect(function()
         Config.HitboxSize = math.min(40, Config.HitboxSize + 1)
-        updateSizeLabel()
+        sizeLabel.Text = "Hitbox: " .. tostring(Config.HitboxSize)
     end)
 
-    makeButtonToggle(SettingsPanel, "ESP Hitbox Box", Config.EspEnabled, function(v)
-        Config.EspEnabled = v
-    end, 110)
+    makeToggle(SettingsPanel, "ESP Box", Config.EspEnabled, function(v) Config.EspEnabled = v end, 110)
+    makeToggle(SettingsPanel, "Distance", Config.ShowDistance, function(v) Config.ShowDistance = v end, 144)
+    makeToggle(SettingsPanel, "Nama Pemain", Config.ShowName, function(v) Config.ShowName = v end, 178)
+    makeToggle(SettingsPanel, "Leaderstats", Config.ShowLeaderstats, function(v) Config.ShowLeaderstats = v end, 212)
 
-    makeButtonToggle(SettingsPanel, "Distance", Config.ShowDistance, function(v)
-        Config.ShowDistance = v
-    end, 144)
-
-    makeButtonToggle(SettingsPanel, "Nama Pemain", Config.ShowName, function(v)
-        Config.ShowName = v
-    end, 178)
-
-    makeButtonToggle(SettingsPanel, "Leaderstats", Config.ShowLeaderstats, function(v)
-        Config.ShowLeaderstats = v
-    end, 212)
-
-    -- ===== LOGIKA DRAG & TAP FLOATING ICON =====
-    local activeIconInput = nil
-    local iconStartPos = nil
-    local iconStartInputPos = nil
-    local iconDragging = false
-
+    -- Drag Floating Icon
+    local activeIconInput, iconStartPos, iconStartInputPos, iconDragging
     FloatingIcon.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             activeIconInput = input
@@ -520,15 +508,11 @@ local function createUI()
     UserInputService.InputChanged:Connect(function(input)
         if activeIconInput and input == activeIconInput then
             local delta = input.Position - iconStartInputPos
-            if delta.Magnitude > 8 then
-                iconDragging = true
-            end
+            if delta.Magnitude > 8 then iconDragging = true end
             if iconDragging then
                 FloatingIcon.Position = UDim2.new(
-                    iconStartPos.X.Scale,
-                    iconStartPos.X.Offset + delta.X,
-                    iconStartPos.Y.Scale,
-                    iconStartPos.Y.Offset + delta.Y
+                    iconStartPos.X.Scale, iconStartPos.X.Offset + delta.X,
+                    iconStartPos.Y.Scale, iconStartPos.Y.Offset + delta.Y
                 )
             end
         end
@@ -544,11 +528,8 @@ local function createUI()
         end
     end)
 
-    -- ===== LOGIKA DRAG SETTINGS PANEL VIA HEADER =====
-    local activePanelInput = nil
-    local panelStartPos = nil
-    local panelStartInputPos = nil
-
+    -- Drag Panel via Header
+    local activePanelInput, panelStartPos, panelStartInputPos
     header.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             activePanelInput = input
@@ -561,18 +542,14 @@ local function createUI()
         if activePanelInput and input == activePanelInput then
             local delta = input.Position - panelStartInputPos
             SettingsPanel.Position = UDim2.new(
-                panelStartPos.X.Scale,
-                panelStartPos.X.Offset + delta.X,
-                panelStartPos.Y.Scale,
-                panelStartPos.Y.Offset + delta.Y
+                panelStartPos.X.Scale, panelStartPos.X.Offset + delta.X,
+                panelStartPos.Y.Scale, panelStartPos.Y.Offset + delta.Y
             )
         end
     end)
 
     UserInputService.InputEnded:Connect(function(input)
-        if activePanelInput and input == activePanelInput then
-            activePanelInput = nil
-        end
+        if activePanelInput and input == activePanelInput then activePanelInput = nil end
     end)
 end
 
@@ -591,20 +568,14 @@ end
 
 for _, player in ipairs(Players:GetPlayers()) do
     if player ~= LocalPlayer then
-        player.CharacterAdded:Connect(function()
-            onCharacterAdded(player)
-        end)
-        if player.Character then
-            onCharacterAdded(player)
-        end
+        player.CharacterAdded:Connect(function() onCharacterAdded(player) end)
+        if player.Character then onCharacterAdded(player) end
     end
 end
 
 Players.PlayerAdded:Connect(function(player)
     if player ~= LocalPlayer then
-        player.CharacterAdded:Connect(function()
-            onCharacterAdded(player)
-        end)
+        player.CharacterAdded:Connect(function() onCharacterAdded(player) end)
     end
 end)
 
@@ -617,10 +588,7 @@ end)
 createUI()
 
 RunService.RenderStepped:Connect(function()
-    -- Update ESP
     updateEsp()
-
-    -- Update Hitbox untuk semua pemain (termasuk yang baru join / respawn)
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
             if Config.HitboxEnabled then

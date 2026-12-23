@@ -1,5 +1,5 @@
 --[[
-    AcrezEsp v7 | Mobile Optimized | Delta Executor Support
+    AcrezEsp v8 | Hitbox Berfungsi + Mobile Optimized
     Repo: rawrrefan-commits/acrez-hub
     File: AcrezEsp.lua
 ]]
@@ -38,23 +38,11 @@ pcall(function()
     setreadonly(mt, true)
 end)
 
--- ==================== DATA INTERNAL ====================
-local EspData = {}
-local StatCache = {}
-local Connections = {}
-local ScreenGui, FloatingIcon, SettingsPanel
-local HitboxFolder
-
-local function track(conn)
-    table.insert(Connections, conn)
-    return conn
-end
-
--- Bersih-bersih sisa script lama
+-- ==================== BERSIH-BERSIH SISA ====================
 for _, p in ipairs(Players:GetPlayers()) do
     local char = p.Character
     if char then
-        for _, name in ipairs({"AcrezEspInfo", "AcrezEspBox", "AcrezHitbox"}) do
+        for _, name in ipairs({"AcrezEspInfo", "AcrezHitbox"}) do
             local inst = char:FindFirstChild(name, true)
             if inst then pcall(function() inst:Destroy() end) end
         end
@@ -69,11 +57,18 @@ pcall(function()
     if oldFolder then oldFolder:Destroy() end
 end)
 
-HitboxFolder = Instance.new("Folder")
-HitboxFolder.Name = "AcrezHitboxes"
-HitboxFolder.Parent = Workspace
+-- ==================== DATA INTERNAL ====================
+local EspData = {}
+local StatCache = {}
+local Connections = {}
+local ScreenGui, FloatingIcon, SettingsPanel
 
--- ==================== ESP + HITBOX (SATU UNIT PER PLAYER) ====================
+local function track(conn)
+    table.insert(Connections, conn)
+    return conn
+end
+
+-- ==================== HITBOX + ESP (PER PLAYER) ====================
 local function destroyEsp(player)
     local d = EspData[player]
     if d then
@@ -82,24 +77,23 @@ local function destroyEsp(player)
     end
 end
 
-local function ensureEsp(player)
+local function ensureHitbox(player)
     if player == LocalPlayer then return nil end
 
-    if not HitboxFolder or not HitboxFolder.Parent then
-        HitboxFolder = Instance.new("Folder")
-        HitboxFolder.Name = "AcrezHitboxes"
-        HitboxFolder.Parent = Workspace
-    end
+    local char = player.Character
+    if not char then return nil end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
 
     local d = EspData[player]
-    if d and d.box and d.box.Parent and d.box:FindFirstChild("Info") then
+    if d and d.box and d.box.Parent and d.box.Parent == char then
         return d
     end
     if d then destroyEsp(player) end
 
     local ok, err = pcall(function()
         local box = Instance.new("Part")
-        box.Name = "AcrezHitbox_" .. player.Name
+        box.Name = "AcrezHitbox"
         box.Anchored = true
         box.CanCollide = false
         box.CanQuery = true
@@ -108,11 +102,12 @@ local function ensureEsp(player)
         box.CastShadow = false
         box.Material = Enum.Material.SmoothPlastic
         box.Color = Config.EspColor
-        box.Transparency = 1
+        box.Transparency = 0.55
         box.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
-        box.Parent = HitboxFolder
+        box.CFrame = hrp.CFrame
+        box.Parent = char
 
-        -- Highlight outline (dipcall biar aman kalau versi Roblox beda)
+        -- Outline Highlight
         pcall(function()
             local hl = Instance.new("Highlight")
             hl.Name = "AcrezHL"
@@ -127,9 +122,9 @@ local function ensureEsp(player)
             hl.Parent = box
         end)
 
-        -- BillboardGui di-parent KE PART (bukan ScreenGui!) → pasti render & anti-culled
+        -- BillboardGui di atas hitbox
         local bg = Instance.new("BillboardGui")
-        bg.Name = "Info"
+        bg.Name = "AcrezEspInfo"
         bg.Adornee = box
         bg.AlwaysOnTop = true
         bg.LightInfluence = 0
@@ -141,16 +136,15 @@ local function ensureEsp(player)
         local label = Instance.new("TextLabel")
         label.BackgroundTransparency = 1
         label.Size = UDim2.new(1, 0, 1, 0)
-        label.Position = UDim2.new(0, 0, 0, 0)
         label.RichText = true
         label.Font = Enum.Font.GothamBold
         label.TextSize = 15
         label.TextColor3 = Color3.fromRGB(255, 255, 255)
         label.TextXAlignment = Enum.TextXAlignment.Center
         label.TextYAlignment = Enum.TextYAlignment.Center
-        label.Text = ""
         label.TextStrokeTransparency = 0
         label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        label.Text = ""
         label.Parent = bg
 
         pcall(function()
@@ -160,11 +154,11 @@ local function ensureEsp(player)
             st.Parent = label
         end)
 
-        EspData[player] = { box = box, bg = bg, label = label }
+        EspData[player] = { box = box, bg = bg, label = label, lastText = "" }
     end)
 
     if not ok then
-        warn("[AcrezEsp] ensureEsp error: " .. tostring(err))
+        warn("[AcrezEsp] ensureHitbox error: " .. tostring(err))
         return nil
     end
     return EspData[player]
@@ -193,7 +187,7 @@ local function escapeRich(s)
     return (tostring(s):gsub("[<>]", ""))
 end
 
--- ==================== MAIN UPDATE ====================
+-- ==================== UPDATE UTAMA ====================
 local function updateAll()
     local cam = Workspace.CurrentCamera
     local localHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -204,81 +198,82 @@ local function updateAll()
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
             pcall(function()
-                local d = ensureEsp(player)
+                local d = ensureHitbox(player)
                 if not d then return end
 
                 local char = player.Character
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if not hrp then return end
 
-                if hrp then
-                    d.box.CFrame = hrp.CFrame
-                    if d.box.Size ~= sizeVec then d.box.Size = sizeVec end
-                    d.box.Color = color
+                -- Sinkron posisi box dengan HRP
+                d.box.CFrame = hrp.CFrame
+                if d.box.Size ~= sizeVec then d.box.Size = sizeVec end
+                d.box.Color = color
 
-                    local hl = d.box:FindFirstChild("AcrezHL")
-                    if hl then
-                        hl.FillColor = color
-                        hl.OutlineColor = color
-                    end
-
-                    if Config.HitboxEnabled then
-                        d.box.Transparency = 0.55
-                        d.box.CanQuery = true
-                        d.box.CanTouch = true
-                    else
-                        d.box.Transparency = 1
-                        d.box.CanQuery = false
-                        d.box.CanTouch = false
-                    end
-                    d.box.CanCollide = false
-
-                    d.bg.Enabled = Config.EspEnabled
-                    d.bg.StudsOffsetWorldSpace = Vector3.new(
-                        0,
-                        (Config.HitboxEnabled and (size / 2) or 3) + 2,
-                        0
-                    )
-
-                    if Config.EspEnabled then
-                        local lines = {}
-
-                        if Config.ShowLeaderstats then
-                            local lsText = getLeaderstatsText(player)
-                            if lsText ~= "" then
-                                table.insert(lines, string.format(
-                                    '<font color="#FFD700">%s</font>',
-                                    escapeRich(lsText)
-                                ))
-                            end
-                        end
-
-                        if Config.ShowDistance then
-                            local dist = 0
-                            if localHrp then
-                                dist = (hrp.Position - localHrp.Position).Magnitude
-                            elseif cam then
-                                dist = (hrp.Position - cam.CFrame.Position).Magnitude
-                            end
-                            table.insert(lines, string.format(
-                                '<font color="#FFFFFF">%d studs</font>',
-                                math.floor(dist + 0.5)
-                            ))
-                        end
-
-                        if Config.ShowName then
-                            table.insert(lines, string.format(
-                                '<font color="#00FFC8">%s</font>',
-                                escapeRich(player.DisplayName)
-                            ))
-                        end
-
-                        d.label.Text = table.concat(lines, "\n")
-                    end
+                if Config.HitboxEnabled then
+                    d.box.Transparency = 0.55
+                    d.box.CanQuery = true
+                    d.box.CanTouch = true
                 else
                     d.box.Transparency = 1
                     d.box.CanQuery = false
                     d.box.CanTouch = false
-                    d.bg.Enabled = false
+                end
+                d.box.CanCollide = false
+                d.box.Anchored = true
+
+                local hl = d.box:FindFirstChild("AcrezHL")
+                if hl then
+                    hl.FillColor = color
+                    hl.OutlineColor = color
+                end
+
+                -- Update posisi billboard relatif terhadap ukuran hitbox
+                d.bg.Enabled = Config.EspEnabled
+                d.bg.StudsOffsetWorldSpace = Vector3.new(
+                    0,
+                    (Config.HitboxEnabled and (size / 2) or 3) + 2,
+                    0
+                )
+
+                if Config.EspEnabled then
+                    local lines = {}
+
+                    if Config.ShowLeaderstats then
+                        local lsText = getLeaderstatsText(player)
+                        if lsText ~= "" then
+                            table.insert(lines, string.format(
+                                '<font color="#FFD700">%s</font>',
+                                escapeRich(lsText)
+                            ))
+                        end
+                    end
+
+                    if Config.ShowDistance then
+                        local dist = 0
+                        if localHrp then
+                            dist = (hrp.Position - localHrp.Position).Magnitude
+                        elseif cam then
+                            dist = (hrp.Position - cam.CFrame.Position).Magnitude
+                        end
+                        table.insert(lines, string.format(
+                            '<font color="#FFFFFF">%d studs</font>',
+                            math.floor(dist + 0.5)
+                        ))
+                    end
+
+                    if Config.ShowName then
+                        table.insert(lines, string.format(
+                            '<font color="#00FFC8">%s</font>',
+                            escapeRich(player.DisplayName)
+                        ))
+                    end
+
+                    local text = table.concat(lines, "\n")
+                    if d.lastText ~= text then
+                        d.lastText = text
+                        d.label.Text = text
+                    end
                 end
             end)
         end
@@ -528,6 +523,15 @@ track(Players.PlayerRemoving:Connect(function(player)
     StatCache[player] = nil
 end))
 
+track(Players.PlayerAdded:Connect(function(player)
+    if player ~= LocalPlayer then
+        player.CharacterAdded:Connect(function()
+            task.wait(0.5)
+            ensureHitbox(player)
+        end)
+    end
+end))
+
 -- ==================== MAIN LOOP ====================
 createUI()
 
@@ -543,10 +547,8 @@ _G._AcrezEspCleanup = function()
     for player in pairs(EspData) do
         destroyEsp(player)
     end
-    if HitboxFolder then pcall(function() HitboxFolder:Destroy() end) end
     if ScreenGui then pcall(function() ScreenGui:Destroy() end) end
     ScreenGui = nil
     FloatingIcon = nil
     SettingsPanel = nil
-    HitboxFolder = nil
 end

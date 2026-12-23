@@ -1,5 +1,5 @@
 --[[
-    AcrezEsp v5 | Mobile Optimized | Delta Executor Support
+    AcrezEsp v6 | Mobile Optimized | Delta Executor Support
     Repo: rawrrefan-commits/acrez-hub
     File: AcrezEsp.lua
 ]]
@@ -42,94 +42,88 @@ local EspData = {}
 local StatCache = {}
 local Connections = {}
 local ScreenGui, FloatingIcon, SettingsPanel
+local HitboxFolder
 
 local function track(conn)
     table.insert(Connections, conn)
     return conn
 end
 
--- ==================== HITBOX (PART VISIBLE + FUNGSIONAL) ====================
-local function applyHitbox(player)
-    if not Config.HitboxEnabled then return end
-    local char = player.Character
-    if not char then return end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-
-    local size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
-    local box = char:FindFirstChild("AcrezHitbox")
-
-    if not box then
-        box = Instance.new("Part")
-        box.Name = "AcrezHitbox"
-        box.Size = size
-        box.Color = Config.EspColor
-        box.Material = Enum.Material.SmoothPlastic
-        box.Transparency = 0.65
-        box.CanCollide = false
-        box.CanQuery = true
-        box.CanTouch = true
-        box.Massless = true
-        box.Anchored = false
-        box.CastShadow = false
-        box.Parent = char
-
-        box.CFrame = hrp.CFrame
-
-        local weld = Instance.new("WeldConstraint")
-        weld.Part0 = hrp
-        weld.Part1 = box
-        weld.Parent = box
-
-        local hl = Instance.new("Highlight")
-        hl.Name = "AcrezHitboxHL"
-        hl.Adornee = box
-        hl.FillTransparency = 1
-        hl.FillColor = Config.EspColor
-        hl.OutlineColor = Config.EspColor
-        hl.OutlineSize = 2
-        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-        hl.Parent = box
-    else
-        if box.Size ~= size then box.Size = size end
+-- Bersihkan sisa script lama
+for _, p in ipairs(Players:GetPlayers()) do
+    local char = p.Character
+    if char then
+        for _, name in ipairs({"AcrezEspInfo", "AcrezEspBox", "AcrezHitbox", "AcrezHitboxHL"}) do
+            local inst = char:FindFirstChild(name, true)
+            if inst then inst:Destroy() end
+        end
     end
 end
+pcall(function()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local oldGui = pg and pg:FindFirstChild("AcrezEspUI")
+    if oldGui then oldGui:Destroy() end
+end)
+local oldFolder = Workspace:FindFirstChild("AcrezHitboxes")
+if oldFolder then oldFolder:Destroy() end
 
-local function removeHitbox(char)
-    if not char then return end
-    local box = char:FindFirstChild("AcrezHitbox")
-    if box then box:Destroy() end
-end
+HitboxFolder = Instance.new("Folder")
+HitboxFolder.Name = "AcrezHitboxes"
+HitboxFolder.Parent = Workspace
 
--- ==================== ESP (INFO TEXT SAJA — TANPA BOX) ====================
+-- ==================== ESP + HITBOX (SATU PART PER PLAYER) ====================
 local function destroyEsp(player)
     local d = EspData[player]
     if d then
-        if d.infoGui then d.infoGui:Destroy() end
+        if d.box then pcall(function() d.box:Destroy() end) end
+        if d.infoGui then pcall(function() d.infoGui:Destroy() end) end
         EspData[player] = nil
     end
 end
 
-local function buildEsp(player)
-    local char = player.Character
-    local head = char and char:FindFirstChild("Head")
-    if not head then return end
+local function ensureEsp(player)
+    if player == LocalPlayer then return nil end
+    if not ScreenGui then return nil end
 
     local d = EspData[player]
-    if d and d.char == char then return end
+    if d and d.box and d.box.Parent and d.infoGui and d.infoGui.Parent then
+        return d
+    end
     if d then destroyEsp(player) end
 
-    local data = { char = char }
+    local box = Instance.new("Part")
+    box.Name = "AcrezHitbox_" .. player.Name
+    box.Anchored = true
+    box.CanCollide = false
+    box.CanQuery = true
+    box.CanTouch = true
+    box.Massless = true
+    box.CastShadow = false
+    box.Material = Enum.Material.SmoothPlastic
+    box.Color = Config.EspColor
+    box.Transparency = 1
+    box.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+    box.Parent = HitboxFolder
+
+    local hl = Instance.new("Highlight")
+    hl.Name = "AcrezHitboxHL"
+    hl.Adornee = box
+    hl.FillTransparency = 1
+    hl.FillColor = Config.EspColor
+    hl.OutlineColor = Config.EspColor
+    hl.OutlineSize = 3
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = box
 
     local infoGui = Instance.new("BillboardGui")
     infoGui.Name = "AcrezEspInfo"
-    infoGui.Adornee = head
+    infoGui.Adornee = box
     infoGui.AlwaysOnTop = true
     infoGui.LightInfluence = 0
-    infoGui.MaxDistance = 100000
-    infoGui.Size = UDim2.new(0, 240, 0, 1)
-    infoGui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
-    infoGui.Parent = head
+    infoGui.MaxDistance = math.huge
+    infoGui.Size = UDim2.new(0, 260, 0, 1)
+    infoGui.StudsOffsetWorldSpace = Vector3.new(0, Config.HitboxSize / 2 + 1, 0)
+    infoGui.Parent = ScreenGui
 
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
@@ -149,9 +143,14 @@ local function buildEsp(player)
     stroke.Thickness = 2
     stroke.Parent = label
 
-    data.infoGui = infoGui
-    data.infoLabel = label
+    local data = {
+        box = box,
+        hl = hl,
+        infoGui = infoGui,
+        infoLabel = label,
+    }
     EspData[player] = data
+    return data
 end
 
 local function getLeaderstatsText(player)
@@ -173,27 +172,64 @@ local function getLeaderstatsText(player)
     return text
 end
 
-local function updateEsp()
+local function escapeRich(s)
+    return tostring(s):gsub("[<>]", "")
+end
+
+-- ==================== MAIN UPDATE (ESP + HITBOX) ====================
+local function updateAll()
     local cam = Workspace.CurrentCamera
     local localHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local size = Config.HitboxSize
+    local sizeVec = Vector3.new(size, size, size)
+    local color = Config.EspColor
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
-            buildEsp(player)
-            local d = EspData[player]
-            if d and d.infoGui then
-                d.infoGui.Enabled = Config.EspEnabled
-                if Config.EspEnabled and d.infoLabel then
-                    local char = player.Character
-                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                    if hrp then
+            local d = ensureEsp(player)
+            if d then
+                local char = player.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+                if hrp then
+                    d.box.CFrame = hrp.CFrame
+                    if d.box.Size ~= sizeVec then d.box.Size = sizeVec end
+                    d.box.Color = color
+                    d.hl.FillColor = color
+                    d.hl.OutlineColor = color
+
+                    if Config.HitboxEnabled then
+                        d.box.Transparency = 0.55
+                        d.box.CanQuery = true
+                        d.box.CanTouch = true
+                    else
+                        d.box.Transparency = 1
+                        d.box.CanQuery = false
+                        d.box.CanTouch = false
+                    end
+                    d.box.CanCollide = false
+
+                    d.infoGui.Adornee = d.box
+                    d.infoGui.Enabled = Config.EspEnabled
+                    d.infoGui.StudsOffsetWorldSpace = Vector3.new(
+                        0,
+                        (Config.HitboxEnabled and (size / 2) or 3) + 1,
+                        0
+                    )
+
+                    if Config.EspEnabled then
                         local lines = {}
+
                         if Config.ShowLeaderstats then
                             local lsText = getLeaderstatsText(player)
                             if lsText ~= "" then
-                                table.insert(lines, string.format('<font color="#FFD700">%s</font>', lsText))
+                                table.insert(lines, string.format(
+                                    '<font color="#FFD700">%s</font>',
+                                    escapeRich(lsText)
+                                ))
                             end
                         end
+
                         if Config.ShowDistance then
                             local dist = 0
                             if localHrp then
@@ -201,13 +237,27 @@ local function updateEsp()
                             elseif cam then
                                 dist = (hrp.Position - cam.CFrame.Position).Magnitude
                             end
-                            table.insert(lines, string.format('<font color="#DDDDDD">%d studs</font>', math.floor(dist + 0.5)))
+                            table.insert(lines, string.format(
+                                '<font color="#DDDDDD">%d studs</font>',
+                                math.floor(dist + 0.5)
+                            ))
                         end
+
                         if Config.ShowName then
-                            table.insert(lines, string.format('<font color="#FFFFFF">%s</font>', player.DisplayName))
+                            table.insert(lines, string.format(
+                                '<font color="#FFFFFF">%s</font>',
+                                escapeRich(player.DisplayName)
+                            ))
                         end
+
                         d.infoLabel.Text = table.concat(lines, "\n")
                     end
+                else
+                    -- Karakter tidak ada lokal (streaming / respawn): sembunyikan sementara
+                    d.box.Transparency = 1
+                    d.box.CanQuery = false
+                    d.box.CanTouch = false
+                    d.infoGui.Enabled = false
                 end
             end
         end
@@ -264,7 +314,6 @@ local function createUI()
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
-    -- Floating Icon (tengah agak atas, bisa digeser)
     FloatingIcon = Instance.new("TextButton")
     FloatingIcon.Size = UDim2.new(0, 52, 0, 52)
     FloatingIcon.Position = UDim2.new(0.5, -26, 0.12, 0)
@@ -286,7 +335,6 @@ local function createUI()
     iconStroke.Thickness = 2
     iconStroke.Parent = FloatingIcon
 
-    -- Settings Panel
     SettingsPanel = Instance.new("Frame")
     SettingsPanel.Size = UDim2.new(0, 230, 0, 250)
     SettingsPanel.Position = UDim2.new(0.5, -115, 0.20, 0)
@@ -342,14 +390,8 @@ local function createUI()
 
     makeToggle(SettingsPanel, "Hitbox (visible)", Config.HitboxEnabled, function(v)
         Config.HitboxEnabled = v
-        if not v then
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LocalPlayer then removeHitbox(p.Character) end
-            end
-        end
     end, 42)
 
-    -- Ukuran hitbox +/- 
     local sizeRow = Instance.new("Frame")
     sizeRow.Size = UDim2.new(1, -20, 0, 34)
     sizeRow.Position = UDim2.new(0, 10, 0, 76)
@@ -460,30 +502,6 @@ local function createUI()
 end
 
 -- ==================== EVENT PEMAIN ====================
-local function onCharacterAdded(player)
-    if player == LocalPlayer then return end
-    task.spawn(function()
-        local char = player.Character or player.CharacterAdded:Wait()
-        char:WaitForChild("HumanoidRootPart", 5)
-        if Config.HitboxEnabled then
-            applyHitbox(player)
-        end
-    end)
-end
-
-for _, player in ipairs(Players:GetPlayers()) do
-    if player ~= LocalPlayer then
-        track(player.CharacterAdded:Connect(function() onCharacterAdded(player) end))
-        if player.Character then onCharacterAdded(player) end
-    end
-end
-
-track(Players.PlayerAdded:Connect(function(player)
-    if player ~= LocalPlayer then
-        track(player.CharacterAdded:Connect(function() onCharacterAdded(player) end))
-    end
-end))
-
 track(Players.PlayerRemoving:Connect(function(player)
     destroyEsp(player)
     StatCache[player] = nil
@@ -493,19 +511,10 @@ end))
 createUI()
 
 track(RunService.RenderStepped:Connect(function()
-    updateEsp()
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then
-            if Config.HitboxEnabled then
-                applyHitbox(player)
-            else
-                removeHitbox(player.Character)
-            end
-        end
-    end
+    updateAll()
 end))
 
--- Cleanup kalau loadstring dijalankan ulang
+-- Cleanup kalau script dijalankan ulang
 _G._AcrezEspCleanup = function()
     for _, conn in ipairs(Connections) do
         pcall(function() conn:Disconnect() end)
@@ -514,11 +523,10 @@ _G._AcrezEspCleanup = function()
     for player in pairs(EspData) do
         destroyEsp(player)
     end
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then removeHitbox(player.Character) end
-    end
+    if HitboxFolder then pcall(function() HitboxFolder:Destroy() end) end
     if ScreenGui then pcall(function() ScreenGui:Destroy() end) end
     ScreenGui = nil
     FloatingIcon = nil
     SettingsPanel = nil
+    HitboxFolder = nil
 end

@@ -1,5 +1,5 @@
 --[[
-    AcrezEsp v6 | Mobile Optimized | Delta Executor Support
+    AcrezEsp v7 | Mobile Optimized | Delta Executor Support
     Repo: rawrrefan-commits/acrez-hub
     File: AcrezEsp.lua
 ]]
@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 -- ==================== KONFIGURASI DEFAULT ====================
 local Config = {
@@ -49,108 +50,124 @@ local function track(conn)
     return conn
 end
 
--- Bersihkan sisa script lama
+-- Bersih-bersih sisa script lama
 for _, p in ipairs(Players:GetPlayers()) do
     local char = p.Character
     if char then
-        for _, name in ipairs({"AcrezEspInfo", "AcrezEspBox", "AcrezHitbox", "AcrezHitboxHL"}) do
+        for _, name in ipairs({"AcrezEspInfo", "AcrezEspBox", "AcrezHitbox"}) do
             local inst = char:FindFirstChild(name, true)
-            if inst then inst:Destroy() end
+            if inst then pcall(function() inst:Destroy() end) end
         end
     end
 end
 pcall(function()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    local oldGui = pg and pg:FindFirstChild("AcrezEspUI")
+    local oldGui = PlayerGui:FindFirstChild("AcrezEspUI")
     if oldGui then oldGui:Destroy() end
 end)
-local oldFolder = Workspace:FindFirstChild("AcrezHitboxes")
-if oldFolder then oldFolder:Destroy() end
+pcall(function()
+    local oldFolder = Workspace:FindFirstChild("AcrezHitboxes")
+    if oldFolder then oldFolder:Destroy() end
+end)
 
 HitboxFolder = Instance.new("Folder")
 HitboxFolder.Name = "AcrezHitboxes"
 HitboxFolder.Parent = Workspace
 
--- ==================== ESP + HITBOX (SATU PART PER PLAYER) ====================
+-- ==================== ESP + HITBOX (SATU UNIT PER PLAYER) ====================
 local function destroyEsp(player)
     local d = EspData[player]
     if d then
         if d.box then pcall(function() d.box:Destroy() end) end
-        if d.infoGui then pcall(function() d.infoGui:Destroy() end) end
         EspData[player] = nil
     end
 end
 
 local function ensureEsp(player)
     if player == LocalPlayer then return nil end
-    if not ScreenGui then return nil end
+
+    if not HitboxFolder or not HitboxFolder.Parent then
+        HitboxFolder = Instance.new("Folder")
+        HitboxFolder.Name = "AcrezHitboxes"
+        HitboxFolder.Parent = Workspace
+    end
 
     local d = EspData[player]
-    if d and d.box and d.box.Parent and d.infoGui and d.infoGui.Parent then
+    if d and d.box and d.box.Parent and d.box:FindFirstChild("Info") then
         return d
     end
     if d then destroyEsp(player) end
 
-    local box = Instance.new("Part")
-    box.Name = "AcrezHitbox_" .. player.Name
-    box.Anchored = true
-    box.CanCollide = false
-    box.CanQuery = true
-    box.CanTouch = true
-    box.Massless = true
-    box.CastShadow = false
-    box.Material = Enum.Material.SmoothPlastic
-    box.Color = Config.EspColor
-    box.Transparency = 1
-    box.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
-    box.Parent = HitboxFolder
+    local ok, err = pcall(function()
+        local box = Instance.new("Part")
+        box.Name = "AcrezHitbox_" .. player.Name
+        box.Anchored = true
+        box.CanCollide = false
+        box.CanQuery = true
+        box.CanTouch = true
+        box.Massless = true
+        box.CastShadow = false
+        box.Material = Enum.Material.SmoothPlastic
+        box.Color = Config.EspColor
+        box.Transparency = 1
+        box.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+        box.Parent = HitboxFolder
 
-    local hl = Instance.new("Highlight")
-    hl.Name = "AcrezHitboxHL"
-    hl.Adornee = box
-    hl.FillTransparency = 1
-    hl.FillColor = Config.EspColor
-    hl.OutlineColor = Config.EspColor
-    hl.OutlineSize = 3
-    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    hl.Parent = box
+        -- Highlight outline (dipcall biar aman kalau versi Roblox beda)
+        pcall(function()
+            local hl = Instance.new("Highlight")
+            hl.Name = "AcrezHL"
+            hl.Adornee = box
+            hl.FillTransparency = 1
+            hl.FillColor = Config.EspColor
+            hl.OutlineColor = Config.EspColor
+            hl.OutlineSize = 3
+            pcall(function()
+                hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            end)
+            hl.Parent = box
+        end)
 
-    local infoGui = Instance.new("BillboardGui")
-    infoGui.Name = "AcrezEspInfo"
-    infoGui.Adornee = box
-    infoGui.AlwaysOnTop = true
-    infoGui.LightInfluence = 0
-    infoGui.MaxDistance = math.huge
-    infoGui.Size = UDim2.new(0, 260, 0, 1)
-    infoGui.StudsOffsetWorldSpace = Vector3.new(0, Config.HitboxSize / 2 + 1, 0)
-    infoGui.Parent = ScreenGui
+        -- BillboardGui di-parent KE PART (bukan ScreenGui!) → pasti render & anti-culled
+        local bg = Instance.new("BillboardGui")
+        bg.Name = "Info"
+        bg.Adornee = box
+        bg.AlwaysOnTop = true
+        bg.LightInfluence = 0
+        bg.MaxDistance = 1e9
+        bg.Size = UDim2.new(0, 300, 0, 60)
+        bg.StudsOffsetWorldSpace = Vector3.new(0, Config.HitboxSize / 2 + 2, 0)
+        bg.Parent = box
 
-    local label = Instance.new("TextLabel")
-    label.BackgroundTransparency = 1
-    label.AnchorPoint = Vector2.new(0.5, 1)
-    label.Position = UDim2.new(0.5, 0, 0.5, 0)
-    label.AutomaticSize = Enum.AutomaticSize.XY
-    label.RichText = true
-    label.Font = Enum.Font.GothamBold
-    label.TextSize = 15
-    label.TextColor3 = Color3.fromRGB(255, 255, 255)
-    label.Text = ""
-    label.TextXAlignment = Enum.TextXAlignment.Center
-    label.Parent = infoGui
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.new(1, 0, 1, 0)
+        label.Position = UDim2.new(0, 0, 0, 0)
+        label.RichText = true
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = 15
+        label.TextColor3 = Color3.fromRGB(255, 255, 255)
+        label.TextXAlignment = Enum.TextXAlignment.Center
+        label.TextYAlignment = Enum.TextYAlignment.Center
+        label.Text = ""
+        label.TextStrokeTransparency = 0
+        label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        label.Parent = bg
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(0, 0, 0)
-    stroke.Thickness = 2
-    stroke.Parent = label
+        pcall(function()
+            local st = Instance.new("UIStroke")
+            st.Color = Color3.fromRGB(0, 0, 0)
+            st.Thickness = 2
+            st.Parent = label
+        end)
 
-    local data = {
-        box = box,
-        hl = hl,
-        infoGui = infoGui,
-        infoLabel = label,
-    }
-    EspData[player] = data
-    return data
+        EspData[player] = { box = box, bg = bg, label = label }
+    end)
+
+    if not ok then
+        warn("[AcrezEsp] ensureEsp error: " .. tostring(err))
+        return nil
+    end
+    return EspData[player]
 end
 
 local function getLeaderstatsText(player)
@@ -173,10 +190,10 @@ local function getLeaderstatsText(player)
 end
 
 local function escapeRich(s)
-    return tostring(s):gsub("[<>]", "")
+    return (tostring(s):gsub("[<>]", ""))
 end
 
--- ==================== MAIN UPDATE (ESP + HITBOX) ====================
+-- ==================== MAIN UPDATE ====================
 local function updateAll()
     local cam = Workspace.CurrentCamera
     local localHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -186,8 +203,10 @@ local function updateAll()
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LocalPlayer then
-            local d = ensureEsp(player)
-            if d then
+            pcall(function()
+                local d = ensureEsp(player)
+                if not d then return end
+
                 local char = player.Character
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 
@@ -195,8 +214,12 @@ local function updateAll()
                     d.box.CFrame = hrp.CFrame
                     if d.box.Size ~= sizeVec then d.box.Size = sizeVec end
                     d.box.Color = color
-                    d.hl.FillColor = color
-                    d.hl.OutlineColor = color
+
+                    local hl = d.box:FindFirstChild("AcrezHL")
+                    if hl then
+                        hl.FillColor = color
+                        hl.OutlineColor = color
+                    end
 
                     if Config.HitboxEnabled then
                         d.box.Transparency = 0.55
@@ -209,11 +232,10 @@ local function updateAll()
                     end
                     d.box.CanCollide = false
 
-                    d.infoGui.Adornee = d.box
-                    d.infoGui.Enabled = Config.EspEnabled
-                    d.infoGui.StudsOffsetWorldSpace = Vector3.new(
+                    d.bg.Enabled = Config.EspEnabled
+                    d.bg.StudsOffsetWorldSpace = Vector3.new(
                         0,
-                        (Config.HitboxEnabled and (size / 2) or 3) + 1,
+                        (Config.HitboxEnabled and (size / 2) or 3) + 2,
                         0
                     )
 
@@ -238,28 +260,27 @@ local function updateAll()
                                 dist = (hrp.Position - cam.CFrame.Position).Magnitude
                             end
                             table.insert(lines, string.format(
-                                '<font color="#DDDDDD">%d studs</font>',
+                                '<font color="#FFFFFF">%d studs</font>',
                                 math.floor(dist + 0.5)
                             ))
                         end
 
                         if Config.ShowName then
                             table.insert(lines, string.format(
-                                '<font color="#FFFFFF">%s</font>',
+                                '<font color="#00FFC8">%s</font>',
                                 escapeRich(player.DisplayName)
                             ))
                         end
 
-                        d.infoLabel.Text = table.concat(lines, "\n")
+                        d.label.Text = table.concat(lines, "\n")
                     end
                 else
-                    -- Karakter tidak ada lokal (streaming / respawn): sembunyikan sementara
                     d.box.Transparency = 1
                     d.box.CanQuery = false
                     d.box.CanTouch = false
-                    d.infoGui.Enabled = false
+                    d.bg.Enabled = false
                 end
-            end
+            end)
         end
     end
 end
@@ -312,7 +333,7 @@ local function createUI()
     ScreenGui.Name = "AcrezEspUI"
     ScreenGui.ResetOnSpawn = false
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    ScreenGui.Parent = PlayerGui
 
     FloatingIcon = Instance.new("TextButton")
     FloatingIcon.Size = UDim2.new(0, 52, 0, 52)
@@ -501,7 +522,7 @@ local function createUI()
     end))
 end
 
--- ==================== EVENT PEMAIN ====================
+-- ==================== EVENT ====================
 track(Players.PlayerRemoving:Connect(function(player)
     destroyEsp(player)
     StatCache[player] = nil
@@ -514,7 +535,6 @@ track(RunService.RenderStepped:Connect(function()
     updateAll()
 end))
 
--- Cleanup kalau script dijalankan ulang
 _G._AcrezEspCleanup = function()
     for _, conn in ipairs(Connections) do
         pcall(function() conn:Disconnect() end)
